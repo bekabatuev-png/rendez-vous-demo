@@ -1,7 +1,8 @@
-// Rendez-vous settings — fill these in before building the App Store version.
-// Empty Supabase values → the app runs as a DEMO (nothing is saved). Apple will reject a demo.
+// Rendez-vous settings.
+// Empty → the app runs as a DEMO. Filled in → the app runs for REAL.
+// The anon key is meant to be public; your data is protected by the database rules.
 window.RENDEZVOUS_CONFIG = {
-  supabaseUrl: "",       // Supabase → Project Settings → API → Project URL
-  supabaseAnonKey: "",   // Supabase → Project Settings → API → anon public key
-  supportEmail: "",      // shown in the app and the privacy policy, e.g. "hello@yourdomain.com"
+  supabaseUrl: "https://zhcdvlncgbxvvpbawygw.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoY2R2bG5jZ2J4dnZwYmF3eWd3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMzQ0NTcsImV4cCI6MjExMTcxMDQ1N30.RdJ6sFSh_xcQSjQSUoYxiZ1rZCCabxPEkExLq0Fak3c",
+  supportEmail: "",     // or set it live in the admin panel → Live settings → Support email
 };

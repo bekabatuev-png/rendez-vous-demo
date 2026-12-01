@@ -479,6 +479,12 @@ end $$;
 revoke execute on function public.admin_note(text, text, jsonb) from authenticated;
 revoke execute on function public.map_pins_before_insert() from authenticated;
 revoke execute on function public.guard_feature() from authenticated;
+-- internal helpers: only used inside other functions, never called by the app directly
+revoke execute on function public.assert_admin() from authenticated;
+revoke execute on function public.hide_reported_message() from authenticated;
+revoke execute on function public.is_blocked_between(uuid, uuid) from authenticated;
+revoke execute on function public.mutual_handles(uuid) from authenticated;
+revoke execute on function public.my_friend_ids() from authenticated;
 
 -- 4. Functions created later don't become callable by signed-out visitors by default.
 do $$ begin
