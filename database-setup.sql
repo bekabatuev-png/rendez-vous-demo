@@ -1217,3 +1217,27 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- ════════ 013_calls ════════
+-- 013: private voice-call channels.
+-- The app signals calls over Supabase Realtime on a PRIVATE channel named "call:<friendship id>".
+-- These rules let only the two friends of that friendship send or receive on it.
+do $$
+begin
+  if to_regclass('realtime.messages') is null then
+    raise notice 'realtime.messages not found (not a Supabase database) — skipping call channel rules';
+    return;
+  end if;
+  execute 'drop policy if exists "friends can listen to call channel" on realtime.messages';
+  execute 'drop policy if exists "friends can send on call channel" on realtime.messages';
+  execute $p$
+    create policy "friends can listen to call channel" on realtime.messages for select to authenticated
+    using (case when realtime.topic() ~ '^call:[0-9a-f-]{36}$'
+                then public.is_my_friendship(substring(realtime.topic() from 6)::uuid) else false end)
+  $p$;
+  execute $p$
+    create policy "friends can send on call channel" on realtime.messages for insert to authenticated
+    with check (case when realtime.topic() ~ '^call:[0-9a-f-]{36}$'
+                     then public.is_my_friendship(substring(realtime.topic() from 6)::uuid) else false end)
+  $p$;
+end $$;

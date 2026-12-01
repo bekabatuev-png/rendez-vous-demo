@@ -146,7 +146,7 @@ Apple calculates the rating, most likely **13+** or **16+**. Do not choose the "
   > Safety: every story/photo/video is held for moderation before it is public; chat and stories are filtered for insults and personal information. Report: "⋯" on any story or profile. Block: "⋯" on a profile → Block (removes friendship, chats, requests). Moderators review reports within 24 hours.
   > Account deletion: You tab → Delete account (type DELETE).
   > Location: used to show the map around the user and to place stories (rounded to ~100 m). Live location sharing is optional, off by default and visible only to mutual friends.
-  > Voice calls are not part of this version.
+  > Voice calls: only between mutual friends, while both have the app open (Friend profile → Call). The app asks for microphone access only when a call starts.
 
 Then press **Add for Review → Submit**.
 
