@@ -1,0 +1,13 @@
+{
+  "appId": "app.rendezvous.map",
+  "appName": "Rendez-vous",
+  "webDir": "www",
+  "backgroundColor": "#0b1024",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b1024",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

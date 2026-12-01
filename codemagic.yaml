@@ -1,0 +1,55 @@
+# Codemagic builds the iPhone app in the cloud (no Mac needed) and uploads it to TestFlight.
+# One-time setup is explained in APP-STORE-GUIDE.md (steps 4–5).
+workflows:
+  ios-testflight:
+    name: Rendez-vous · iPhone → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      # Name of the App Store Connect API key you add in Codemagic → Team settings → Integrations
+      app_store_connect: Rendez-vous ASC
+    environment:
+      groups:
+        - rendezvous            # SUPABASE_URL, SUPABASE_ANON_KEY, SUPPORT_EMAIL
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: app.rendezvous.map   # change here AND in app/capacitor.config.json if you use another ID
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Check settings
+        script: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$SUPPORT_EMAIL" ]; then
+            echo "Add SUPABASE_URL, SUPABASE_ANON_KEY and SUPPORT_EMAIL to the 'rendezvous' variable group in Codemagic."
+            exit 1
+          fi
+      - name: Install
+        script: |
+          cd app
+          npm ci
+      - name: Write app settings (real mode)
+        script: |
+          cd app
+          printf 'window.RENDEZVOUS_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s", supportEmail: "%s" };\n' \
+            "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$SUPPORT_EMAIL" > www/config.js
+      - name: Sync web app into iOS project
+        script: |
+          cd app
+          npx cap sync ios
+      - name: Code signing
+        script: |
+          xcode-project use-profiles
+      - name: Build number
+        script: |
+          cd app/ios/App
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/g" App.xcodeproj/project.pbxproj
+      - name: Build .ipa
+        script: |
+          xcode-project build-ipa --project "app/ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

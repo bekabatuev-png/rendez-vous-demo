@@ -1,0 +1,17 @@
+{
+  "name": "rendez-vous-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rendez-vous — iPhone app (Capacitor wrapper around the web app in www/)",
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/geolocation": "^8.2.6",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/status-bar": "^8.0.4"
+  }
+}

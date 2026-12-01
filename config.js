@@ -5,4 +5,5 @@
 window.RENDEZVOUS_CONFIG = {
   supabaseUrl: "",      // e.g. "https://abcdxyz.supabase.co"
   supabaseAnonKey: "",  // the long "anon public" key
+  supportEmail: "",     // an email you read — shown in the app and the privacy policy
 };

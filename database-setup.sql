@@ -1038,3 +1038,182 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- ════════ 012_appstore ════════
+-- 012: what the App Store requires from apps with user content and accounts.
+--   • Report stories and people (Guideline 1.2) — moderators act within 24 hours.
+--   • Block people (1.2) — ends friendship, chats, requests, suggestions both ways.
+--   • Delete your account inside the app (5.1.1(v)) — removes everything you posted.
+
+-- ── reports ───────────────────────────────────────────────────────────
+create table if not exists public.content_reports (
+  id          uuid primary key default gen_random_uuid(),
+  reporter    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  kind        text not null check (kind in ('story', 'user', 'friendship')),
+  target      text not null check (char_length(target) <= 64),
+  target_user uuid references auth.users (id) on delete cascade,  -- who is being reported (filled in for moderators)
+  reason      text not null check (reason in ('bullying', 'personal', 'sexual', 'violence', 'selfharm', 'spam', 'other')),
+  status      text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),
+  created_at  timestamptz not null default now(),
+  unique (reporter, kind, target)
+);
+create index if not exists content_reports_open on public.content_reports (status, created_at);
+alter table public.content_reports enable row level security;
+revoke all on public.content_reports from anon, authenticated;
+
+create or replace function public.report_content(p_kind text, p_target text, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+declare who uuid;
+begin
+  if auth.uid() is null then raise exception 'not_signed_in'; end if;
+  if (select count(*) from content_reports where reporter = auth.uid() and created_at > now() - interval '1 day') >= 50 then
+    raise exception 'rate_limited';
+  end if;
+  if p_kind = 'story' then
+    select user_id into who from map_pins where id::text = p_target;
+    -- a story reported by 3 different people is hidden until a moderator looks at it
+    if (select count(distinct reporter) from content_reports where kind = 'story' and target = p_target and status = 'open') >= 2 then
+      update map_pins set is_approved = false where id::text = p_target;
+    end if;
+  elsif p_kind = 'user' then
+    who := p_target::uuid;
+  elsif p_kind = 'friendship' then
+    select case when f.user_a = auth.uid() then f.user_b else f.user_a end into who
+    from friendships f where f.id::text = p_target and auth.uid() in (f.user_a, f.user_b);
+  else
+    raise exception 'invalid';
+  end if;
+  insert into content_reports (reporter, kind, target, target_user, reason)
+  values (auth.uid(), p_kind, p_target, who, p_reason)
+  on conflict (reporter, kind, target) do update set reason = excluded.reason, created_at = now(), status = 'open';
+end $$;
+
+-- ── blocks ────────────────────────────────────────────────────────────
+create table if not exists public.blocks (
+  blocker    uuid not null references auth.users (id) on delete cascade,
+  blocked    uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker, blocked),
+  check (blocker <> blocked)
+);
+alter table public.blocks enable row level security;
+revoke all on public.blocks from anon, authenticated;
+
+create or replace function public.is_blocked_between(a uuid, b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from blocks where (blocker = a and blocked = b) or (blocker = b and blocked = a));
+$$;
+
+create or replace function public.block_user(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or p_user = auth.uid() then raise exception 'invalid'; end if;
+  insert into blocks (blocker, blocked) values (auth.uid(), p_user) on conflict do nothing;
+  delete from friendships where (user_a = auth.uid() and user_b = p_user) or (user_a = p_user and user_b = auth.uid());
+  delete from friend_requests where (from_user = auth.uid() and to_user = p_user) or (from_user = p_user and to_user = auth.uid());
+end $$;
+
+create or replace function public.block_friendship(p_friendship uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare other uuid;
+begin
+  select case when f.user_a = auth.uid() then f.user_b else f.user_a end into other
+  from friendships f where f.id = p_friendship and auth.uid() in (f.user_a, f.user_b);
+  if other is null then raise exception 'not_found'; end if;
+  perform block_user(other);
+end $$;
+
+create or replace function public.unblock_user(p_user uuid)
+returns void language sql security definer set search_path = public as $$
+  delete from blocks where blocker = auth.uid() and blocked = p_user;
+$$;
+
+create or replace function public.list_blocked()
+returns table (user_ref uuid, handle text)
+language sql stable security definer set search_path = public as $$
+  select b.blocked, coalesce(h.handle, '@' || p.username, 'Someone')
+  from blocks b
+  left join chat_handles h on h.user_id = b.blocked
+  left join profiles p on p.user_id = b.blocked
+  where b.blocker = auth.uid()
+  order by b.created_at desc;
+$$;
+
+-- Blocked people can't send requests, can't be found, aren't suggested.
+create or replace function public.send_friend_request(p_user_ref uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or p_user_ref = auth.uid() then raise exception 'invalid'; end if;
+  if is_blocked_between(auth.uid(), p_user_ref) then raise exception 'not_allowed'; end if;
+  if p_user_ref in (select my_friend_ids()) then return; end if;
+  if (select count(*) from friend_requests where from_user = auth.uid() and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'rate_limited';
+  end if;
+  if exists (select 1 from friend_requests where from_user = p_user_ref and to_user = auth.uid()) then
+    insert into friendships (user_a, user_b) values (least(auth.uid(), p_user_ref), greatest(auth.uid(), p_user_ref)) on conflict do nothing;
+    delete from friend_requests where from_user = p_user_ref and to_user = auth.uid();
+    return;
+  end if;
+  insert into friend_requests (from_user, to_user) values (auth.uid(), p_user_ref) on conflict do nothing;
+end $$;
+
+create or replace function public.search_users(p_query text)
+returns table (user_ref uuid, handle text, username text, avatar text, home_city text, is_private boolean, mutual text[])
+language sql stable security definer set search_path = public as $$
+  with q as (select lower(regexp_replace(coalesce(p_query, ''), '[^a-zA-Z0-9._]', '', 'g')) as s)
+  select p.user_id, coalesce(h.handle, '@' || p.username, 'Someone'), p.username, p.avatar, p.home_city, p.is_private, mutual_handles(p.user_id)
+  from profiles p, q
+  left join lateral (select handle from chat_handles where user_id = p.user_id) h on true
+  where length(q.s) >= 2
+    and auth.uid() is not null
+    and p.user_id <> auth.uid()
+    and p.username is not null
+    and not is_blocked_between(auth.uid(), p.user_id)
+    and (p.username like q.s || '%' or (length(q.s) >= 3 and p.username like '%' || q.s || '%'))
+  order by (p.username = q.s) desc, length(p.username), p.username
+  limit 15;
+$$;
+
+drop function if exists public.friend_suggestions();
+create function public.friend_suggestions()
+returns table (user_ref uuid, handle text, avatar text, home_city text, mutual text[], username text)
+language sql stable security definer set search_path = public as $$
+  with fof as (
+    select distinct case when f.user_a = m then f.user_b else f.user_a end as other
+    from my_friend_ids() m join friendships f on m in (f.user_a, f.user_b)
+  )
+  select x.other, coalesce(h.handle, '@' || p.username, 'Someone'), p.avatar, coalesce(p.home_city, 'other'), mutual_handles(x.other), p.username
+  from fof x
+  left join chat_handles h on h.user_id = x.other
+  left join profiles p on p.user_id = x.other
+  where x.other <> auth.uid()
+    and x.other not in (select my_friend_ids())
+    and coalesce(p.discoverable, true)
+    and not is_blocked_between(auth.uid(), x.other)
+    and not exists (select 1 from friend_requests r where r.from_user = auth.uid() and r.to_user = x.other)
+  order by cardinality(mutual_handles(x.other)) desc
+  limit 20;
+$$;
+
+-- ── delete my account ─────────────────────────────────────────────────
+-- Removing the auth user cascades to: profile, stories, chats, friendships, requests,
+-- live location, ratings, reports and blocks (all reference auth.users on delete cascade).
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not_signed_in'; end if;
+  delete from auth.users where id = me;
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['report_content(text, text, text)', 'is_blocked_between(uuid, uuid)', 'block_user(uuid)', 'block_friendship(uuid)',
+                           'unblock_user(uuid)', 'list_blocked()', 'send_friend_request(uuid)', 'search_users(text)',
+                           'friend_suggestions()', 'delete_my_account()']
+  loop
+    execute format('revoke all on function public.%s from public', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;

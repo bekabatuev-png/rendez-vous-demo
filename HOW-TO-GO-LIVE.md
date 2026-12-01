@@ -30,10 +30,18 @@ First upload the folder once (step 5) to get your Netlify address. Then:
 ## 5. Publish
 Go to https://app.netlify.com/drop and drag the whole `rendez-vous` folder onto the page. Each time you change a file, drag the folder again.
 
+## 5b. Email that actually arrives (important)
+Supabase's built-in email sender only allows a few emails per hour, so real users won't get their codes.
+**Authentication → Emails → SMTP Settings**: connect a free sender such as Resend or Brevo.
+
 ## 6. Moderate (important)
 New stories, photos and videos stay hidden until you approve them:
 **Table Editor → map_pins**: set `is_approved` to `true` for good stories, and delete bad ones.
 `moderation-queries.sql` has ready-made queries for this.
+Reports from the app are in the **content_reports** table (`status = 'open'`); act on them within 24 hours.
+
+## Want it on the iPhone App Store?
+See **APP-STORE-GUIDE.md**.
 
 ## Before you open it to teens
 - Write a short **privacy policy and rules** page. Say what is collected (email, stories, optional location) and how to delete an account.
