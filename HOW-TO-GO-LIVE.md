@@ -11,10 +11,12 @@ The app has two modes:
      1. `admin-and-security-update.sql`: the admin panel and the security update.
      2. `stories-and-chat-update.sql`: stories that last 24 hours, views and reactions, sharing, the archive, streaks, the question of the day, read receipts, replies and reactions in chats, and "Active now".
      3. `culture-bridge-update.sql`: the Culture Bridge, notes, poll stickers and editing messages.
+     4. `username-login-update.sql`: sign up and sign in with a username instead of an email.
    - Run each update **before** you publish the `index.html` that needs it.
 
 ## 2. Sign-in
-People create an account with **email + password**. No email has to arrive, so it works on the free plan.
+People create an account with **email + password**, or with a **username + password** (no email at all). No email has to arrive, so it works on the free plan.
+A username account can't get a reset code by email; its owner changes the password in Profile while signed in.
 
 **Authentication → Sign In / Providers → Email**
 - **Email**: on.
