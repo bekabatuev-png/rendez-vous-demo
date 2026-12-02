@@ -9,7 +9,9 @@ The app has two modes:
 2. **SQL Editor → New query**: paste everything from `database-setup.sql` → **Run**. It is safe to run again.
    - Already ran it before? Run the updates you haven't run yet, in this order:
      1. `admin-and-security-update.sql`: the admin panel and the security update.
-     2. `stories-and-chat-update.sql`: stories that last 24 hours, views and reactions, sharing, the archive, streaks, the question of the day, read receipts, replies and reactions in chats, and "Active now". Run it **before** you publish the new `index.html`, because the new app needs it.
+     2. `stories-and-chat-update.sql`: stories that last 24 hours, views and reactions, sharing, the archive, streaks, the question of the day, read receipts, replies and reactions in chats, and "Active now".
+     3. `culture-bridge-update.sql`: the Culture Bridge, notes, poll stickers and editing messages.
+   - Run each update **before** you publish the `index.html` that needs it.
 
 ## 2. Sign-in
 People create an account with **email + password**. No email has to arrive, so it works on the free plan.
@@ -49,10 +51,36 @@ The anon key is meant to be public: what anyone can do with it is limited by the
 - **People**: search by email, @username or id; see who is online; open anyone's archive (everything they ever shared); ban, unban, delete an account.
 - **Activity**: every admin action is logged.
 
-## 6. Optional: email that really arrives
-To use "forgot password" sign-in links and email confirmation, connect a free sender in
-**Authentication → Emails → SMTP Settings** (Brevo: 300 emails a day free; Resend: 100 a day).
-Then add `emailLinks: true` to `config.js`.
+## 6. "Forgot password?" with a code from Gmail
+Supabase's free email only reaches your own team, so connect a Gmail account once (free, about 500 emails a day).
+
+1. **Google account** (use a separate Gmail for the app, for example `rendezvous.app@gmail.com`):
+   - https://myaccount.google.com/security → turn on **2-Step Verification**.
+   - https://myaccount.google.com/apppasswords → create an app password named "Rendez-vous". Google shows 16 letters; copy them. This is not your Gmail password.
+2. **Supabase → Authentication → Emails → SMTP Settings** → **Enable custom SMTP**:
+   - Sender email: your Gmail address · Sender name: `Rendez-vous`
+   - Host: `smtp.gmail.com` · Port: `465`
+   - Username: your Gmail address · Password: the 16-letter app password
+3. **Supabase → Authentication → Emails → Templates → Reset Password**:
+   - Subject: `Your Rendez-vous code`
+   - Body:
+     ```html
+     <h2>Rendez-vous</h2>
+     <p>Your code to set a new password:</p>
+     <p style="font-size:32px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+     <p>If you didn't ask for it, just ignore this email.</p>
+     ```
+4. **Supabase → Authentication → Rate Limits**: emails per hour, for example 30.
+5. **Admin panel → Live settings → Features → "Password reset by email code"**: turn it on. "Forgot password?" appears on the sign-in screen.
+
+Signed-in people can always change their password in **Profile → Change password**.
+
+## Culture Bridge (for exchange programs like FLEX)
+- **Theme of the week** for everyone in the world: holidays, food, school, music, family, places, language, sports. Facts about Tajikistan and the USA side by side.
+- Teens answer with a story; answers are grouped by country (🇹🇯 / 🇺🇸 / 🌍) and stay on the Bridge for 30 days.
+- **Tajik word of the day** with pronunciation.
+- **Make a friend in another country**: only people who turned on "Open to culture exchange" can be found. A hello note goes with the friend request, and nobody becomes a friend until they accept.
+- The admin Overview shows Culture Bridge answers this week, people open to exchange and the number of countries.
 
 ## Security built in
 - Row Level Security on every table. Signed-out visitors can only read the live settings.
@@ -60,6 +88,7 @@ Then add `emailLinks: true` to `config.js`.
 - Rate limits: stories per day, 30 messages a minute, 40 uploads an hour, 50 reports a day.
 - Story views and reactions are private: only the author sees who watched, and only friends by name.
 - "Active now" is mutual: whoever hides their own status doesn't see anyone else's.
+- Notes, poll answers, hello notes and edited messages go through the same filter: no phone numbers, emails, links or rude words.
 - No phone numbers, emails or links in chats; uploads must be images or short videos with random names.
 - Admin actions only work for accounts in the `admins` table, and every one is logged.
 - Banned accounts are signed out everywhere and can't sign in, post, upload, message or call.
